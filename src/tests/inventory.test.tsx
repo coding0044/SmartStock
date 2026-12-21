@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it } from "vitest";
 import { InventoryProvider, useInventory } from "@/hooks/use-inventory";
 import DashboardPage from "@/app/page";
+import ProductsPage from "@/app/products/page";
 import { applyStock, exportProductsCsv, getInventoryMetrics, upsertProduct, validateProduct } from "@/lib/inventory";
 import { demoCategories, demoProducts, loadInventory, saveInventory } from "@/lib/storage";
 import type { InventoryData, ProductInput } from "@/types";
@@ -41,6 +42,13 @@ describe("inventory rules", () => {
     expect(edited[0].id).toBe(created[0].id);
     expect(edited[0].name).toBe("Updated Lamp");
     expect(validateProduct({ ...sampleInput, sku: "tst-lmp-100" }, created)).toMatch(/SKU already exists/i);
+  });
+
+  it("rejects invalid prices and image URLs while accepting supported images", () => {
+    expect(validateProduct({ ...sampleInput, purchasePrice: Number.NaN }, [])).toMatch(/valid non-negative numbers/i);
+    expect(validateProduct({ ...sampleInput, imageUrl: "javascript:alert(1)" }, [])).toMatch(/valid HTTP\(S\) image URL/i);
+    expect(validateProduct({ ...sampleInput, imageUrl: "https://images.example.com/lamp.png" }, [])).toBeNull();
+    expect(validateProduct({ ...sampleInput, imageUrl: "data:image/png;base64,aGVsbG8=" }, [])).toBeNull();
   });
 
   it("records stock in and out and rejects negative or insufficient stock", () => {
@@ -105,8 +113,46 @@ describe("browser inventory experience", () => {
   });
 
   it("loads saved browser data rather than replacing it with demo records", () => {
-    const customData: InventoryData = { products: [{ ...demoProducts[0], name: "My saved item" }], categories: demoCategories, transactions: [] };
+    const customData: InventoryData = { products: [{ ...demoProducts[0], name: "My saved item", imageUrl: "https://images.example.com/saved.png" }], categories: demoCategories, transactions: [] };
     saveInventory(customData);
     expect(loadInventory().products[0].name).toBe("My saved item");
+    expect(loadInventory().products[0].imageUrl).toBe("https://images.example.com/saved.png");
+  });
+
+  it("paginates the filtered catalog and supports add, edit, and confirmed delete", async () => {
+    const products = [
+      ...demoProducts,
+      ...demoProducts.slice(0, 4).map((product, index) => ({
+        ...product,
+        id: `extra-${index}`,
+        name: `Extra product ${index + 1}`,
+        sku: `EXT-${index + 1}`,
+      })),
+    ];
+    saveInventory({ products, categories: demoCategories, transactions: [] });
+    render(<InventoryProvider><ProductsPage /></InventoryProvider>);
+    await screen.findByText("Page 1 of 2");
+    fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), { target: { value: "Extra product 4" } });
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getByText("Extra product 4")).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add product" }));
+    fireEvent.change(screen.getByLabelText("Product name *"), { target: { value: "New test product" } });
+    fireEvent.change(screen.getByLabelText("SKU *"), { target: { value: "NEW-TEST-1" } });
+    fireEvent.change(screen.getByLabelText("Product image"), { target: { value: "https://images.example.com/new.png" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add product" }));
+    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "New test product")).toBe(true));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), { target: { value: "New test product" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit New test product" }));
+    fireEvent.change(screen.getByLabelText("Product name *"), { target: { value: "Updated test product" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "Updated test product")).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Updated test product" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete product" }));
+    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "Updated test product")).toBe(false));
   });
 });

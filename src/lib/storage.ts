@@ -39,6 +39,8 @@ const isProduct = (value: unknown): value is Product => {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return ["id", "name", "sku", "categoryId", "createdAt"].every((key) => typeof item[key] === "string")
+    && (item.description === undefined || typeof item.description === "string")
+    && (item.imageUrl === undefined || typeof item.imageUrl === "string")
     && ["purchasePrice", "sellingPrice", "quantity", "minimumStock"].every((key) => typeof item[key] === "number");
 };
 const isCategory = (value: unknown): value is Category => {
