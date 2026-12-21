@@ -18,7 +18,7 @@ const navigation = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { products, toast, dismissToast } = useInventory();
+  const { products, toast, toastIsError, dismissToast } = useInventory();
   const [mobileOpen, setMobileOpen] = useState(false);
   const page = navigation.find((item) => item.href === pathname)?.label ?? (pathname.startsWith("/products/") ? "Product details" : "SmartStock");
   const alerts = products.filter((product) => product.quantity <= product.minimumStock).length;
@@ -76,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <div className="mx-auto max-w-[1440px] px-5 py-7 md:px-8 md:py-9">{children}</div>
       </main>
-      {toast && <div role="status" className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-pop"><span className="h-2 w-2 rounded-full bg-emerald-400" />{toast}<button aria-label="Dismiss notification" onClick={dismissToast} className="ml-2 text-slate-400 hover:text-white"><X size={15} /></button></div>}
+      {toast && <div role={toastIsError ? "alert" : "status"} className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-xl px-4 py-3 text-sm text-white shadow-pop ${toastIsError ? "bg-rose-700" : "bg-slate-900"}`}><span className={`h-2 w-2 rounded-full ${toastIsError ? "bg-rose-200" : "bg-emerald-400"}`} />{toast}<button aria-label="Dismiss notification" onClick={dismissToast} className="ml-2 text-slate-300 hover:text-white"><X size={15} /></button></div>}
     </div>
   );
 }

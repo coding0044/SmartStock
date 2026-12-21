@@ -6,12 +6,26 @@ export function createId(prefix: string): string {
 
 export function validateProduct(input: ProductInput, products: Product[], excludeId?: string): string | null {
   if (!input.name.trim()) return "Product name is required.";
+  if (input.name.trim().length > 100) return "Product name must be 100 characters or fewer.";
   if (!input.sku.trim()) return "SKU is required.";
+  if (input.sku.trim().length > 40) return "SKU must be 40 characters or fewer.";
   if (products.some((product) => product.id !== excludeId && product.sku.trim().toLowerCase() === input.sku.trim().toLowerCase())) return "A product with this SKU already exists.";
   if (!input.categoryId) return "Choose a category.";
-  if (input.purchasePrice < 0 || input.sellingPrice < 0) return "Prices cannot be negative.";
+  if (![input.purchasePrice, input.sellingPrice].every((price) => Number.isFinite(price) && price >= 0)) return "Prices must be valid non-negative numbers.";
   if (!Number.isInteger(input.quantity) || input.quantity < 0) return "Quantity must be a non-negative whole number.";
   if (!Number.isInteger(input.minimumStock) || input.minimumStock < 0) return "Minimum stock must be a non-negative whole number.";
+  if (input.imageUrl?.trim()) {
+    const imageUrl = input.imageUrl.trim();
+    const isUploadedImage = /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z\d+/]+=*$/i.test(imageUrl);
+    let isWebUrl = false;
+    try {
+      const parsed = new URL(imageUrl);
+      isWebUrl = parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      isWebUrl = false;
+    }
+    if (!isUploadedImage && !isWebUrl) return "Enter a valid HTTP(S) image URL or upload a PNG, JPEG, WebP, or GIF image.";
+  }
   return null;
 }
 
@@ -21,6 +35,7 @@ export function upsertProduct(products: Product[], input: ProductInput, id?: str
     ...input,
     name: input.name.trim(),
     sku: input.sku.trim().toUpperCase(),
+    imageUrl: input.imageUrl?.trim() ?? "",
     id: existing?.id ?? createId("prod"),
     createdAt: existing?.createdAt ?? new Date().toISOString(),
   };
@@ -72,12 +87,14 @@ export function deleteCategory(data: InventoryData, id: string): InventoryData {
 }
 
 export function getInventoryMetrics(products: Product[]) {
+  const outOfStock = products.filter((product) => product.quantity === 0);
   return {
     productCount: products.length,
+    activeProducts: products.length - outOfStock.length,
     totalUnits: products.reduce((sum, product) => sum + product.quantity, 0),
     inventoryValue: products.reduce((sum, product) => sum + product.purchasePrice * product.quantity, 0),
     lowStock: products.filter((product) => product.quantity > 0 && product.quantity <= product.minimumStock),
-    outOfStock: products.filter((product) => product.quantity === 0),
+    outOfStock,
   };
 }
 

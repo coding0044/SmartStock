@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Boxes, CircleDollarSign, Package, TriangleAlert, XCircle } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -12,22 +13,33 @@ const colors = ["#4675f5", "#10a881", "#e7a23b", "#9d70e8", "#e36c86"];
 
 export default function DashboardPage() {
   const { products, categories, transactions, ready } = useInventory();
-  const metrics = getInventoryMetrics(products);
-  const categoryData = categories.map((category) => ({
-    name: category.name,
-    units: products.filter((product) => product.categoryId === category.id).reduce((total, product) => total + product.quantity, 0),
-    value: products.filter((product) => product.categoryId === category.id).reduce((total, product) => total + product.quantity * product.purchasePrice, 0),
-  }));
-  const stockData = [{ name: "Healthy", value: products.filter((p) => p.quantity > p.minimumStock).length, color: "#15a982" }, { name: "Low stock", value: metrics.lowStock.length, color: "#e8a23b" }, { name: "Out of stock", value: metrics.outOfStock.length, color: "#e36c86" }].filter((item) => item.value > 0);
+  const metrics = useMemo(() => getInventoryMetrics(products), [products]);
+  const categoryData = useMemo(() => {
+    const totals = new Map(categories.map((category) => [category.id, { units: 0, value: 0 }]));
+    products.forEach((product) => {
+      const total = totals.get(product.categoryId);
+      if (total) {
+        total.units += product.quantity;
+        total.value += product.quantity * product.purchasePrice;
+      }
+    });
+    return categories.map((category) => ({ name: category.name, ...totals.get(category.id)! }));
+  }, [categories, products]);
+  const stockData = useMemo(() => [
+    { name: "Healthy", value: products.filter((product) => product.quantity > product.minimumStock).length, color: "#15a982" },
+    { name: "Low stock", value: metrics.lowStock.length, color: "#e8a23b" },
+    { name: "Out of stock", value: metrics.outOfStock.length, color: "#e36c86" },
+  ].filter((item) => item.value > 0), [metrics, products]);
 
   return <div>
     <PageHeading eyebrow="YOUR INVENTORY SNAPSHOT" title="Good morning, welcome back" description="Here’s what’s happening with your inventory today." action={<Link href="/products" className="btn-primary"><Package size={16} /> View products</Link>} />
     {!ready ? <div className="panel animate-pulse p-8 text-sm text-muted">Loading your inventory…</div> : <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard title="Total products" value={metrics.productCount.toLocaleString()} helper="Unique items in catalog" icon={<Package size={18} />} tint="bg-indigo-50 text-indigo-600" trend="Catalog" />
-        <MetricCard title="Units in stock" value={metrics.totalUnits.toLocaleString()} helper="Across all products" icon={<Boxes size={18} />} tint="bg-cyan-50 text-cyan-700" trend="Quantity" />
+        <MetricCard title="Active products" value={metrics.activeProducts.toLocaleString()} helper="With available stock" icon={<Boxes size={18} />} tint="bg-cyan-50 text-cyan-700" trend="Active" />
         <MetricCard title="Inventory value" value={formatCurrency(metrics.inventoryValue)} helper="At purchase cost" icon={<CircleDollarSign size={18} />} tint="bg-emerald-50 text-emerald-700" trend="Valuation" />
-        <MetricCard title="Items need attention" value={(metrics.lowStock.length + metrics.outOfStock.length).toString()} helper={`${metrics.lowStock.length} low · ${metrics.outOfStock.length} out of stock`} icon={<TriangleAlert size={18} />} tint="bg-amber-50 text-amber-700" trend="Alerts" />
+        <MetricCard title="Low-stock products" value={metrics.lowStock.length.toString()} helper="At or below minimum" icon={<TriangleAlert size={18} />} tint="bg-amber-50 text-amber-700" trend="Reorder" />
+        <MetricCard title="Out of stock" value={metrics.outOfStock.length.toString()} helper="Currently unavailable" icon={<XCircle size={18} />} tint="bg-rose-50 text-rose-700" trend="Restock" />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
@@ -45,7 +57,7 @@ export default function DashboardPage() {
             {stockData.length ? <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={stockData} dataKey="value" nameKey="name" innerRadius={66} outerRadius={88} paddingAngle={4} stroke="none">{stockData.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip contentStyle={{ borderRadius: 10, borderColor: "#e8edf4", fontSize: 12 }} /></PieChart></ResponsiveContainer> : <EmptyChart />}
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="text-3xl font-bold tracking-tight">{products.length}</span><span className="text-[10px] text-muted">products</span></div>
           </div>
-          <div className="space-y-3 border-t border-line pt-4">{[{ label: "Healthy stock", value: products.filter((p) => p.quantity > p.minimumStock).length, color: "bg-emerald-500" }, { label: "Low stock", value: metrics.lowStock.length, color: "bg-amber-400" }, { label: "Out of stock", value: metrics.outOfStock.length, color: "bg-rose-400" }].map((item) => <div key={item.label} className="flex items-center justify-between text-xs"><span className="flex items-center gap-2 text-slate-600"><i className={`h-2 w-2 rounded-full ${item.color}`} />{item.label}</span><span className="font-bold">{item.value}</span></div>)}</div>
+          <div className="space-y-3 border-t border-line pt-4">{[{ label: "Healthy stock", value: stockData.find((item) => item.name === "Healthy")?.value ?? 0, color: "bg-emerald-500" }, { label: "Low stock", value: metrics.lowStock.length, color: "bg-amber-400" }, { label: "Out of stock", value: metrics.outOfStock.length, color: "bg-rose-400" }].map((item) => <div key={item.label} className="flex items-center justify-between text-xs"><span className="flex items-center gap-2 text-slate-600"><i className={`h-2 w-2 rounded-full ${item.color}`} />{item.label}</span><span className="font-bold">{item.value}</span></div>)}</div>
         </section>
       </div>
 
