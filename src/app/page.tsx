@@ -23,7 +23,7 @@ export default function DashboardPage() {
         total.value += product.quantity * product.purchasePrice;
       }
     });
-    return categories.map((category) => ({ name: category.name, ...totals.get(category.id)! }));
+    return categories.map((category) => ({ name: category.name, ...(totals.get(category.id) ?? { units: 0, value: 0 }) }));
   }, [categories, products]);
   const stockData = useMemo(() => [
     { name: "Healthy", value: products.filter((product) => product.quantity > product.minimumStock).length, color: "#15a982" },

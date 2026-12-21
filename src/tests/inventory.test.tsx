@@ -157,8 +157,9 @@ describe("browser inventory experience", () => {
   });
 
   it("loads saved browser data rather than replacing it with demo records", () => {
-    const customData: InventoryData = { products: [{ ...demoProducts[0], name: "My saved item" }], categories: demoCategories, transactions: [] };
+    const customData: InventoryData = { products: [{ ...demoProducts[0], name: "My saved item", imageUrl: "https://images.example.com/saved.png" }], categories: demoCategories, transactions: [] };
     saveInventory(customData);
     expect(loadInventory().products[0].name).toBe("My saved item");
+    expect(loadInventory().products[0].imageUrl).toBe("https://images.example.com/saved.png");
   });
 });

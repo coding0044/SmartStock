@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowDownUp, Boxes, Download, LayoutGrid, Package, Plus, Search, SlidersHorizontal, TableProperties, TriangleAlert, XCircle } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { ArrowDownUp, Boxes, CircleDollarSign, Download, LayoutGrid, Package, Plus, Search, SlidersHorizontal, TableProperties, TriangleAlert, XCircle } from "lucide-react";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Modal } from "@/components/ui/modal";
 import { ProductForm } from "@/components/products/product-form";
@@ -21,6 +21,10 @@ const SORT_LABELS: Record<SortKey, string> = {
   stock: "Stock quantity",
 };
 
+function isSortKey(value: string): value is SortKey {
+  return value === "name" || value === "price" || value === "date" || value === "stock";
+}
+
 export default function ProductsPage() {
   const { products, categories, ready, addProduct, editProduct, removeProduct } = useInventory();
   const [query, setQuery] = useState("");
@@ -34,7 +38,7 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Product | undefined>();
   const [deleting, setDeleting] = useState<Product | undefined>();
   const [formOpen, setFormOpen] = useState(false);
-  const metrics = getInventoryMetrics(products);
+  const metrics = useMemo(() => getInventoryMetrics(products), [products]);
 
   const categoryStats = useMemo(() => {
     const counts = new Map(categories.map((item) => [item.id, 0]));
@@ -71,10 +75,10 @@ export default function ProductsPage() {
     setEditing(undefined);
   }
 
-  function startEdit(product: Product) {
+  const startEdit = useCallback((product: Product) => {
     setEditing(product);
     setFormOpen(true);
-  }
+  }, []);
 
   function confirmDelete() {
     if (!deleting) return;
@@ -120,7 +124,7 @@ export default function ProductsPage() {
         <MetricCard icon={<Boxes size={17} />} label="Active products" value={metrics.activeProducts.toLocaleString()} tint="bg-emerald-50 text-emerald-700" />
         <MetricCard icon={<TriangleAlert size={17} />} label="Low stock" value={metrics.lowStock.length.toLocaleString()} tint="bg-amber-50 text-amber-700" />
         <MetricCard icon={<XCircle size={17} />} label="Out of stock" value={metrics.outOfStock.length.toLocaleString()} tint="bg-rose-50 text-rose-700" />
-        <MetricCard icon={<Download size={17} />} label="Inventory value" value={formatCurrency(metrics.inventoryValue)} tint="bg-blue-50 text-blue-700" />
+        <MetricCard icon={<CircleDollarSign size={17} />} label="Inventory value" value={formatCurrency(metrics.inventoryValue)} tint="bg-blue-50 text-blue-700" />
       </div>
       <section className="panel mb-4 p-4">
         <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-xs font-bold text-ink">Category overview</h2><p className="mt-1 text-[10px] text-muted">Product count by category</p></div><span className="text-[10px] text-muted">{categories.length} categories</span></div>
@@ -131,7 +135,7 @@ export default function ProductsPage() {
         <div className="flex items-center gap-2 text-slate-400"><SlidersHorizontal size={15} /><span className="hidden text-[11px] font-semibold sm:inline">Filter</span></div>
         <select aria-label="Filter by category" className="select w-auto min-w-[145px] py-2 text-xs" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}><option value="all">All categories</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         <select aria-label="Filter by stock status" className="select w-auto min-w-[145px] py-2 text-xs" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">All stock statuses</option><option value="active">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
-        <label className="flex items-center gap-2 text-[11px] text-muted"><span>Sort</span><select aria-label="Sort products" className="select w-auto min-w-[125px] py-2 text-xs" value={sortKey} onChange={(event) => { setSortKey(event.target.value as SortKey); setPage(1); }}>{Object.entries(SORT_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="flex items-center gap-2 text-[11px] text-muted"><span>Sort</span><select aria-label="Sort products" className="select w-auto min-w-[125px] py-2 text-xs" value={sortKey} onChange={(event) => { const value = event.target.value; if (isSortKey(value)) { setSortKey(value); setPage(1); } }}>{Object.entries(SORT_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <button type="button" aria-label={ascending ? "Sort ascending" : "Sort descending"} onClick={() => setAscending((value) => !value)} className="rounded-lg border border-line p-2.5 text-slate-500 hover:bg-slate-50"><ArrowDownUp size={15} /></button>
         <div className="flex rounded-lg border border-line p-0.5" aria-label="Catalog view">
           <button type="button" aria-label="Table view" aria-pressed={viewMode === "table"} onClick={() => setViewMode("table")} className={`rounded-md p-2 ${viewMode === "table" ? "bg-brand-soft text-brand" : "text-slate-500 hover:bg-slate-50"}`}><TableProperties size={15} /></button>

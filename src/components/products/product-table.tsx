@@ -3,12 +3,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Eye, Pencil, Trash2 } from "lucide-react";
+import { memo } from "react";
 import type { Category, Product } from "@/types";
 import { formatCurrency } from "@/lib/utils";
 
 type ViewMode = "table" | "grid";
 
-export function ProductTable({ products, categories, onEdit, onDelete, page, pageSize, onPageChange, viewMode }: {
+export const ProductTable = memo(function ProductTable({ products, categories, onEdit, onDelete, page, pageSize, onPageChange, viewMode }: {
   products: Product[];
   categories: Category[];
   onEdit: (product: Product) => void;
@@ -18,7 +19,7 @@ export function ProductTable({ products, categories, onEdit, onDelete, page, pag
   onPageChange: (page: number) => void;
   viewMode: ViewMode;
 }) {
-  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const categoriesById = new Map(categories.map((category) => [category.id, category]));
   const visibleProducts = products.slice((page - 1) * pageSize, page * pageSize);
   const pageCount = Math.max(1, Math.ceil(products.length / pageSize));
 
@@ -30,7 +31,7 @@ export function ProductTable({ products, categories, onEdit, onDelete, page, pag
           <tbody className="divide-y divide-line">
             {visibleProducts.map((product) => <tr key={product.id} className="group transition hover:bg-slate-50/70">
               <td className="px-5 py-3.5"><ProductLink product={product} /></td>
-              <td className="px-4 py-3.5"><span className="inline-flex items-center gap-1.5 text-slate-600"><i className="h-2 w-2 rounded-full" style={{ backgroundColor: categories.find((item) => item.id === product.categoryId)?.color ?? "#94a3b8" }} />{categoryNames.get(product.categoryId) ?? "Uncategorized"}</span></td>
+              <td className="px-4 py-3.5"><span className="inline-flex items-center gap-1.5 text-slate-600"><i className="h-2 w-2 rounded-full" style={{ backgroundColor: categoriesById.get(product.categoryId)?.color ?? "#94a3b8" }} />{categoriesById.get(product.categoryId)?.name ?? "Uncategorized"}</span></td>
               <td className="px-4 py-3.5 font-mono text-[11px] text-slate-500">{product.sku}</td>
               <td className="px-4 py-3.5"><StatusBadge product={product} /></td>
               <td className="px-4 py-3.5 font-semibold">{product.quantity} <span className="font-normal text-muted">units</span></td>
@@ -45,7 +46,7 @@ export function ProductTable({ products, categories, onEdit, onDelete, page, pag
         {visibleProducts.map((product) => <article key={product.id} className="rounded-xl border border-line p-4 transition hover:border-brand/30 hover:shadow-card">
           <div className="flex items-start gap-3">
             <ProductThumbnail product={product} size="large" />
-            <div className="min-w-0 flex-1"><Link href={`/products/${product.id}`} className="block truncate text-sm font-semibold text-ink hover:text-brand">{product.name}</Link><p className="mt-1 truncate font-mono text-[10px] text-muted">{product.sku}</p><p className="mt-1 truncate text-[10px] text-muted">{categoryNames.get(product.categoryId) ?? "Uncategorized"}</p></div>
+            <div className="min-w-0 flex-1"><Link href={`/products/${product.id}`} className="block truncate text-sm font-semibold text-ink hover:text-brand">{product.name}</Link><p className="mt-1 truncate font-mono text-[10px] text-muted">{product.sku}</p><p className="mt-1 truncate text-[10px] text-muted">{categoriesById.get(product.categoryId)?.name ?? "Uncategorized"}</p></div>
             <StatusBadge product={product} />
           </div>
           <p className="mt-3 min-h-8 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{product.description || "No description"}</p>
@@ -59,7 +60,7 @@ export function ProductTable({ products, categories, onEdit, onDelete, page, pag
       <div className="flex items-center gap-2"><button type="button" className="btn-secondary px-2.5 py-1.5 text-[11px]" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>Previous</button><span aria-live="polite">Page {page} of {pageCount}</span><button type="button" className="btn-secondary px-2.5 py-1.5 text-[11px]" disabled={page >= pageCount} onClick={() => onPageChange(Math.min(pageCount, page + 1))}>Next</button></div>
     </div>
   </section>;
-}
+});
 
 function ProductLink({ product }: { product: Product }) {
   return <Link href={`/products/${product.id}`} className="flex items-center gap-3 hover:text-brand">

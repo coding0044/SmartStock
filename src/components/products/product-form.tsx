@@ -66,7 +66,7 @@ export function ProductForm({ categories, product, onSubmit, onCancel }: { categ
       <label><span className="label">Selling price ($)</span><input required className="input" type="number" min="0" step="0.01" value={Number.isNaN(form.sellingPrice) ? "" : form.sellingPrice} onChange={(event) => update("sellingPrice", event.target.value === "" ? Number.NaN : Number(event.target.value))} /></label>
       <label><span className="label">Available quantity</span><input required className="input" type="number" min="0" step="1" value={Number.isNaN(form.quantity) ? "" : form.quantity} onChange={(event) => update("quantity", event.target.value === "" ? Number.NaN : Number(event.target.value))} /></label>
       <div className="sm:col-span-2">
-        <label><span className="label">Image URL</span><input className="input" type="url" placeholder="https://example.com/product-image.jpg" value={form.imageUrl?.startsWith("data:image/") ? "" : form.imageUrl ?? ""} onChange={(event) => update("imageUrl", event.target.value)} /></label>
+        <label><span className="label">Image URL</span><input className="input" type="text" inputMode="url" placeholder="https://example.com/product-image.jpg" value={form.imageUrl?.startsWith("data:image/") ? "" : form.imageUrl ?? ""} onChange={(event) => update("imageUrl", event.target.value)} /></label>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <label className="cursor-pointer text-xs font-semibold text-brand hover:underline">Upload image<input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadImage} /></label>
           <span className="text-[10px] text-muted">PNG, JPEG, WebP, GIF · up to 1 MB</span>
