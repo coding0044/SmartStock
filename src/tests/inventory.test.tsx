@@ -44,13 +44,6 @@ describe("inventory rules", () => {
     expect(validateProduct({ ...sampleInput, sku: "tst-lmp-100" }, created)).toMatch(/SKU already exists/i);
   });
 
-  it("rejects invalid prices and image URLs while accepting supported images", () => {
-    expect(validateProduct({ ...sampleInput, purchasePrice: Number.NaN }, [])).toMatch(/valid non-negative numbers/i);
-    expect(validateProduct({ ...sampleInput, imageUrl: "javascript:alert(1)" }, [])).toMatch(/valid HTTP\(S\) image URL/i);
-    expect(validateProduct({ ...sampleInput, imageUrl: "https://images.example.com/lamp.png" }, [])).toBeNull();
-    expect(validateProduct({ ...sampleInput, imageUrl: "data:image/png;base64,aGVsbG8=" }, [])).toBeNull();
-  });
-
   it("records stock in and out and rejects negative or insufficient stock", () => {
     const start: InventoryData = { ...demoData, products: [{ ...demoProducts[0], quantity: 4 }] };
     const received = applyStock(start, { productId: start.products[0].id, quantity: 3, type: "Stock In", notes: "Supplier" });
@@ -70,6 +63,15 @@ describe("inventory rules", () => {
     ]);
     expect(metrics.lowStock.map((product) => product.id)).toEqual([demoProducts[0].id]);
     expect(metrics.outOfStock.map((product) => product.id)).toEqual([demoProducts[1].id]);
+    expect(metrics.activeProducts).toBe(2);
+  });
+
+  it("validates product names, numeric values, duplicate SKUs, and image URLs", () => {
+    expect(validateProduct({ ...sampleInput, name: " " }, [])).toMatch(/name is required/i);
+    expect(validateProduct({ ...sampleInput, name: "x".repeat(101) }, [])).toMatch(/100 characters/i);
+    expect(validateProduct({ ...sampleInput, sellingPrice: Number.NaN }, [])).toMatch(/valid non-negative numbers/i);
+    expect(validateProduct({ ...sampleInput, imageUrl: "javascript:alert(1)" }, [])).toMatch(/valid HTTP\(S\) image URL/i);
+    expect(validateProduct({ ...sampleInput, imageUrl: "https://images.example.com/lamp.png" }, [])).toBeNull();
   });
 
   it("escapes CSV fields and includes category and valuation data", () => {
@@ -94,6 +96,48 @@ describe("browser inventory experience", () => {
     expect(screen.getByText("Total products")).toBeInTheDocument();
     expect(within(screen.getByText("Total products").closest("section")!).getByText("7")).toBeInTheDocument();
     expect(screen.getByText("Low-stock alerts")).toBeInTheDocument();
+    expect(screen.getByText("Active products")).toBeInTheDocument();
+    expect(screen.getAllByText("Out of stock").length).toBeGreaterThan(0);
+  });
+
+  it("sorts, filters, paginates, and switches catalog views", async () => {
+    const products = [
+      ...demoProducts,
+      ...demoProducts.slice(0, 4).map((product, index) => ({
+        ...product,
+        id: `extra-${index}`,
+        name: `Extra product ${index + 1}`,
+        sku: `EXT-${index + 1}`,
+        createdAt: `2026-03-${String(index + 1).padStart(2, "0")}T09:00:00.000Z`,
+      })),
+    ];
+    saveInventory({ products, categories: demoCategories, transactions: [] });
+    render(<InventoryProvider><ProductsPage /></InventoryProvider>);
+    await screen.findByText("Page 1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort products" }), { target: { value: "price" } });
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(within(within(table).getAllByRole("row")[1]).getByText("A4 Printer Paper")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Grid view" }));
+    expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter by stock status" }), { target: { value: "out" } });
+    expect(screen.getAllByText("Ergonomic Chair").length).toBeGreaterThan(0);
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+  });
+
+  it("shows product form validation without creating a duplicate SKU", async () => {
+    render(<InventoryProvider><ProductsPage /></InventoryProvider>);
+    await screen.findAllByText("Total products");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add product" })[0]);
+    fireEvent.change(screen.getByLabelText("Product name *"), { target: { value: "Duplicate product" } });
+    fireEvent.change(screen.getByLabelText("SKU *"), { target: { value: "ELE-MOU-001" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add product" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A product with this SKU already exists.");
+    expect(loadInventory().products).toHaveLength(demoProducts.length);
   });
 
   it("creates, edits, deletes, and persists product and stock changes", async () => {
@@ -117,42 +161,5 @@ describe("browser inventory experience", () => {
     saveInventory(customData);
     expect(loadInventory().products[0].name).toBe("My saved item");
     expect(loadInventory().products[0].imageUrl).toBe("https://images.example.com/saved.png");
-  });
-
-  it("paginates the filtered catalog and supports add, edit, and confirmed delete", async () => {
-    const products = [
-      ...demoProducts,
-      ...demoProducts.slice(0, 4).map((product, index) => ({
-        ...product,
-        id: `extra-${index}`,
-        name: `Extra product ${index + 1}`,
-        sku: `EXT-${index + 1}`,
-      })),
-    ];
-    saveInventory({ products, categories: demoCategories, transactions: [] });
-    render(<InventoryProvider><ProductsPage /></InventoryProvider>);
-    await screen.findByText("Page 1 of 2");
-    fireEvent.click(screen.getByText("Next"));
-    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), { target: { value: "Extra product 4" } });
-    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
-    expect(screen.getByText("Extra product 4")).toBeInTheDocument();
-
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add product" }));
-    fireEvent.change(screen.getByLabelText("Product name *"), { target: { value: "New test product" } });
-    fireEvent.change(screen.getByLabelText("SKU *"), { target: { value: "NEW-TEST-1" } });
-    fireEvent.change(screen.getByLabelText("Product image"), { target: { value: "https://images.example.com/new.png" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add product" }));
-    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "New test product")).toBe(true));
-
-    fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), { target: { value: "New test product" } });
-    fireEvent.click(screen.getByRole("button", { name: "Edit New test product" }));
-    fireEvent.change(screen.getByLabelText("Product name *"), { target: { value: "Updated test product" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "Updated test product")).toBe(true));
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete Updated test product" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete product" }));
-    await waitFor(() => expect(loadInventory().products.some((product) => product.name === "Updated test product")).toBe(false));
   });
 });

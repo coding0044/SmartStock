@@ -87,12 +87,14 @@ export function deleteCategory(data: InventoryData, id: string): InventoryData {
 }
 
 export function getInventoryMetrics(products: Product[]) {
+  const outOfStock = products.filter((product) => product.quantity === 0);
   return {
     productCount: products.length,
+    activeProducts: products.length - outOfStock.length,
     totalUnits: products.reduce((sum, product) => sum + product.quantity, 0),
     inventoryValue: products.reduce((sum, product) => sum + product.purchasePrice * product.quantity, 0),
     lowStock: products.filter((product) => product.quantity > 0 && product.quantity <= product.minimumStock),
-    outOfStock: products.filter((product) => product.quantity === 0),
+    outOfStock,
   };
 }
 

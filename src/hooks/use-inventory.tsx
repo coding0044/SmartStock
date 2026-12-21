@@ -8,6 +8,7 @@ import type { InventoryData, Product, ProductInput, StockInput } from "@/types";
 interface InventoryContextValue extends InventoryData {
   ready: boolean;
   toast: string;
+  toastIsError: boolean;
   dismissToast: () => void;
   addProduct: (input: ProductInput) => void;
   editProduct: (id: string, input: ProductInput) => void;
@@ -24,11 +25,13 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<InventoryData>({ products: [], categories: [], transactions: [] });
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState("");
+  const [toastIsError, setToastIsError] = useState(false);
   const dataRef = useRef(data);
   const toastTimer = useRef<number | undefined>(undefined);
 
-  const notify = useCallback((message: string) => {
+  const notify = useCallback((message: string, isError = false) => {
     setToast(message);
+    setToastIsError(isError);
     if (toastTimer.current !== undefined) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 3200);
   }, []);
@@ -50,7 +53,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       saveInventory(next);
       notify(successMessage);
     } catch {
-      notify("Changes are visible, but browser storage could not save them. Export a report to keep a copy.");
+      notify("Changes are visible, but browser storage could not save them. Export a report to keep a copy.", true);
     }
   }, [notify]);
 
@@ -92,9 +95,9 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
 
   const dismissToast = useCallback(() => setToast(""), []);
   const value = useMemo(() => ({
-    ...data, ready, toast, dismissToast, addProduct, editProduct, removeProduct,
+    ...data, ready, toast, toastIsError, dismissToast, addProduct, editProduct, removeProduct,
     changeStock, addCategory, editCategory, removeCategory,
-  }), [data, ready, toast, dismissToast, addProduct, editProduct, removeProduct, changeStock, addCategory, editCategory, removeCategory]);
+  }), [data, ready, toast, toastIsError, dismissToast, addProduct, editProduct, removeProduct, changeStock, addCategory, editCategory, removeCategory]);
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;
 }
